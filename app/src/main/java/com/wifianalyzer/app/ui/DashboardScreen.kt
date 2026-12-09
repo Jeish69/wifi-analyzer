@@ -1,0 +1,375 @@
+package com.wifianalyzer.app.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.wifianalyzer.app.data.Band
+import com.wifianalyzer.app.data.WifiNetwork
+import com.wifianalyzer.app.ui.components.ChannelGraph
+import com.wifianalyzer.app.ui.components.ConnectDialog
+import com.wifianalyzer.app.ui.components.NetworkCard
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun DashboardScreen(
+    state: WifiUiState,
+    onScan: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onConnect: (WifiNetwork, String) -> Unit,
+    onDismissResult: () -> Unit
+) {
+    var dialogNetwork by remember { mutableStateOf<WifiNetwork?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Wi-Fi Analyzer") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        },
+        floatingActionButton = {
+            if (state.hasPermission) {
+                ExtendedFloatingActionButton(
+                    onClick = onScan,
+                    icon = {
+                        if (state.isScanning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        } else {
+                            Icon(Icons.Filled.Refresh, contentDescription = null)
+                        }
+                    },
+                    text = { Text(if (state.isScanning) "Scanning…" else "Scan networks") }
+                )
+            }
+        }
+    ) { inner ->
+        Box(modifier = Modifier.fillMaxSize().padding(inner)) {
+            when {
+                !state.hasPermission -> PermissionPrompt(onRequestPermission)
+                !state.wifiEnabled -> WifiDisabledPrompt()
+                else -> MainContent(
+                    state = state,
+                    onCardConnect = { dialogNetwork = it }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = state.isScanning,
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+
+    dialogNetwork?.let { net ->
+        ConnectDialog(
+            network = net,
+            onDismiss = { dialogNetwork = null },
+            onConnect = { pwd ->
+                onConnect(net, pwd)
+                dialogNetwork = null
+            }
+        )
+    }
+
+    when (val conn = state.connection) {
+        is ConnectionState.Connecting -> ConnectingDialog(conn.ssid)
+        is ConnectionState.Result -> ResultDialog(conn, onDismissResult)
+        ConnectionState.Idle -> Unit
+    }
+}
+
+@Composable
+private fun MainContent(
+    state: WifiUiState,
+    onCardConnect: (WifiNetwork) -> Unit
+) {
+    var selectedTab by remember { mutableStateOf(0) }
+    var selectedBand by remember { mutableStateOf(Band.BAND_2_4) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            SummaryHeader(state)
+            state.lastScanMessage?.let { msg ->
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        msg,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+        }
+
+        TabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = Color.Transparent,
+            modifier = Modifier.padding(top = 8.dp)
+        ) {
+            Tab(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                text = { Text("Networks") }
+            )
+            Tab(
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                text = { Text("Channels") }
+            )
+        }
+
+        when (selectedTab) {
+            0 -> NetworkList(state = state, onCardConnect = onCardConnect)
+            else -> ChannelTab(
+                state = state,
+                selectedBand = selectedBand,
+                onBandChange = { selectedBand = it }
+            )
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ChannelTab(
+    state: WifiUiState,
+    selectedBand: Band,
+    onBandChange: (Band) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp, 12.dp, 16.dp, 96.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(Band.BAND_2_4, Band.BAND_5).forEach { band ->
+                FilterChip(
+                    selected = selectedBand == band,
+                    onClick = { onBandChange(band) },
+                    label = { Text(band.label) }
+                )
+            }
+        }
+        ChannelGraph(
+            networks = state.networks,
+            band = selectedBand,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun NetworkList(
+    state: WifiUiState,
+    onCardConnect: (WifiNetwork) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (state.networks.isEmpty()) {
+            item { EmptyState() }
+        } else {
+            items(state.networks, key = { it.bssid.ifBlank { it.ssid } }) { net ->
+                NetworkCard(network = net, onConnect = onCardConnect)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryHeader(state: WifiUiState) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Filled.Wifi,
+                contentDescription = null,
+                modifier = Modifier.size(32.dp),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Spacer(Modifier.height(0.dp))
+            Column(modifier = Modifier.padding(start = 14.dp).weight(1f)) {
+                Text(
+                    "${state.networks.size} networks found",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                val connected = state.current
+                Text(
+                    text = if (connected != null) {
+                        "Connected to ${connected.ssid} · ${connected.rssi} dBm · ${connected.linkSpeedMbps} Mbps"
+                    } else {
+                        "Not connected to any network"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyState() {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 60.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            Icons.Filled.Wifi,
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "No networks yet — tap Scan networks.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+        )
+    }
+}
+
+@Composable
+private fun PermissionPrompt(onRequestPermission: () -> Unit) {
+    CenteredMessage(
+        icon = { Icon(Icons.Filled.Wifi, null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary) },
+        title = "Location & nearby-device access needed",
+        body = "Android requires this permission to read Wi-Fi scan results (SSIDs and signal). " +
+            "The app uses it only to list networks — nothing is uploaded.",
+        action = {
+            Button(onClick = onRequestPermission) { Text("Grant permission") }
+        }
+    )
+}
+
+@Composable
+private fun WifiDisabledPrompt() {
+    CenteredMessage(
+        icon = { Icon(Icons.Filled.WifiOff, null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.error) },
+        title = "Wi-Fi is turned off",
+        body = "Turn on Wi-Fi in your device settings, then tap Scan networks. " +
+            "Android 10+ no longer lets apps toggle Wi-Fi on your behalf.",
+        action = {}
+    )
+}
+
+@Composable
+private fun CenteredMessage(
+    icon: @Composable () -> Unit,
+    title: String,
+    body: String,
+    action: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        icon()
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+        )
+        Spacer(Modifier.height(24.dp))
+        action()
+    }
+}
+
+@Composable
+private fun ConnectingDialog(ssid: String) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = {},
+        confirmButton = {},
+        title = { Text("Connecting to $ssid") },
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                Text(
+                    "  Waiting for Android to join the network…",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun ResultDialog(result: ConnectionState.Result, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("OK") }
+        },
+        title = { Text(if (result.success) "Connected" else "Couldn't connect") },
+        text = { Text("${result.ssid}\n\n${result.message}") }
+    )
+}

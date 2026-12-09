@@ -1,0 +1,113 @@
+package com.wifianalyzer.app.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.wifianalyzer.app.data.ConnectResult
+import com.wifianalyzer.app.data.CurrentConnection
+import com.wifianalyzer.app.data.SecurityType
+import com.wifianalyzer.app.data.WifiConnector
+import com.wifianalyzer.app.data.WifiNetwork
+import com.wifianalyzer.app.data.WifiScanner
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Transient state of an in-progress or finished connection attempt. */
+sealed interface ConnectionState {
+    data object Idle : ConnectionState
+    data class Connecting(val ssid: String) : ConnectionState
+    data class Result(val ssid: String, val success: Boolean, val message: String) : ConnectionState
+}
+
+data class WifiUiState(
+    val hasPermission: Boolean = false,
+    val wifiEnabled: Boolean = true,
+    val isScanning: Boolean = false,
+    val networks: List<WifiNetwork> = emptyList(),
+    val current: CurrentConnection? = null,
+    val lastScanMessage: String? = null,
+    val connection: ConnectionState = ConnectionState.Idle
+)
+
+class WifiViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val scanner = WifiScanner(app)
+    private val connector = WifiConnector(app)
+
+    private val _uiState = MutableStateFlow(WifiUiState())
+    val uiState: StateFlow<WifiUiState> = _uiState.asStateFlow()
+
+    private var observeJob: Job? = null
+
+    fun onPermissionResult(granted: Boolean) {
+        _uiState.update { it.copy(hasPermission = granted, wifiEnabled = scanner.isWifiEnabled) }
+        if (granted) {
+            startObserving()
+            scan()
+        }
+    }
+
+    private fun startObserving() {
+        if (observeJob != null) return
+        observeJob = viewModelScope.launch {
+            scanner.scanResults().collect { networks ->
+                _uiState.update {
+                    it.copy(
+                        networks = networks,
+                        current = scanner.currentConnection(),
+                        wifiEnabled = scanner.isWifiEnabled,
+                        isScanning = false
+                    )
+                }
+            }
+        }
+    }
+
+    fun scan() {
+        if (!_uiState.value.hasPermission) return
+        _uiState.update { it.copy(isScanning = true, wifiEnabled = scanner.isWifiEnabled) }
+        val requested = scanner.requestScan()
+        _uiState.update {
+            it.copy(
+                lastScanMessage = if (requested) {
+                    null
+                } else {
+                    "Showing the most recent results — Android is rate-limiting new scans."
+                }
+            )
+        }
+    }
+
+    fun connect(network: WifiNetwork, passphrase: String) {
+        _uiState.update { it.copy(connection = ConnectionState.Connecting(network.displaySsid)) }
+        viewModelScope.launch {
+            val result = connector.connect(
+                ssid = network.ssid,
+                passphrase = passphrase,
+                security = network.security
+            )
+            val state = when (result) {
+                is ConnectResult.Success ->
+                    ConnectionState.Result(network.displaySsid, true, "Connected successfully.")
+                is ConnectResult.Failed ->
+                    ConnectionState.Result(network.displaySsid, false, result.reason)
+                is ConnectResult.TimedOut ->
+                    ConnectionState.Result(network.displaySsid, false, "Timed out before the network became available.")
+            }
+            _uiState.update { it.copy(connection = state, current = scanner.currentConnection()) }
+        }
+    }
+
+    fun dismissConnectionResult() {
+        _uiState.update { it.copy(connection = ConnectionState.Idle) }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        connector.releaseActive()
+    }
+}
