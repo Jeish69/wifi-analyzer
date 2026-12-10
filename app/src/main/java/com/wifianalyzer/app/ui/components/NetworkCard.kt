@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
@@ -31,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import com.wifianalyzer.app.R
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,7 +69,7 @@ fun NetworkCard(
                         if (network.isConnected) {
                             Spacer(Modifier.width(6.dp))
                             Icon(
-                                imageVector = Icons.Filled.CheckCircle,
+                                painter = painterResource(R.drawable.ic_check_circle),
                                 contentDescription = "Connected",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.height(18.dp)
@@ -126,7 +124,11 @@ fun NetworkCard(
 
 @Composable
 private fun SecurityBadge(security: SecurityType) {
-    val icon = if (security.isOpen) Icons.Filled.LockOpen else Icons.Filled.Lock
+    val icon = if (security.isOpen) {
+        painterResource(R.drawable.ic_lock_open)
+    } else {
+        painterResource(R.drawable.ic_lock)
+    }
     AssistChip(
         onClick = {},
         enabled = false,

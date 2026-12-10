@@ -18,17 +18,13 @@ android {
 
     buildTypes {
         release {
-            // R8 code shrinking strips the thousands of unused Material icons
-            // (material-icons-extended), cutting the APK from ~56 MB to a few MB.
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // R8 is intentionally OFF: it caused a launch crash. The APK is kept
+            // small instead by not depending on material-icons-extended (we use
+            // small local vector drawables), so no code shrinking is needed.
+            isMinifyEnabled = false
             // Sign the release with the debug key so it installs directly from
             // the Releases page without a separate keystore.
             signingConfig = signingConfigs.getByName("debug")
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
         }
     }
 
@@ -55,7 +51,6 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
-    implementation(libs.androidx.material.icons.extended)
 
     debugImplementation(libs.androidx.ui.tooling)
 }

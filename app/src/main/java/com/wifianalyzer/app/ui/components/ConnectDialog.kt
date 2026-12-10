@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -20,9 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.wifianalyzer.app.R
 import com.wifianalyzer.app.data.WifiNetwork
 
 /**
@@ -70,7 +69,7 @@ fun ConnectDialog(
                         trailingIcon = {
                             IconButton(onClick = { visible = !visible }) {
                                 Icon(
-                                    imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    painter = if (visible) painterResource(R.drawable.ic_visibility_off) else painterResource(R.drawable.ic_visibility),
                                     contentDescription = if (visible) "Hide password" else "Show password"
                                 )
                             }

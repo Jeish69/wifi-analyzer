@@ -75,16 +75,21 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
     private fun startObserving() {
         if (observeJob != null) return
         observeJob = viewModelScope.launch {
-            scanner.scanResults().collect { networks ->
-                _uiState.update {
-                    it.copy(
-                        networks = networks,
-                        current = scanner.currentConnection(),
-                        wifiEnabled = scanner.isWifiEnabled,
-                        locationServiceOn = scanner.isLocationServiceEnabled(),
-                        isScanning = false
-                    )
+            try {
+                scanner.scanResults().collect { networks ->
+                    _uiState.update {
+                        it.copy(
+                            networks = networks,
+                            current = scanner.currentConnection(),
+                            wifiEnabled = scanner.isWifiEnabled,
+                            locationServiceOn = scanner.isLocationServiceEnabled(),
+                            isScanning = false
+                        )
+                    }
                 }
+            } catch (e: Exception) {
+                // Never let a framework quirk take down the app.
+                _uiState.update { it.copy(isScanning = false) }
             }
         }
     }
@@ -99,8 +104,10 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
         pollJob = viewModelScope.launch {
             while (isActive) {
                 if (_uiState.value.hasPermission) {
-                    scanner.requestScan()
-                    refreshNow()
+                    runCatching {
+                        scanner.requestScan()
+                        refreshNow()
+                    }
                 }
                 delay(6_000)
             }
@@ -141,7 +148,7 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
         // Never let the UI get stuck on "Scanning…": refresh and clear after a bit.
         viewModelScope.launch {
             delay(5_000)
-            refreshNow()
+            runCatching { refreshNow() }
             _uiState.update { it.copy(isScanning = false) }
         }
     }
@@ -149,11 +156,13 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
     fun connect(network: WifiNetwork, passphrase: String) {
         _uiState.update { it.copy(connection = ConnectionState.Connecting(network.displaySsid)) }
         viewModelScope.launch {
-            val result = connector.connect(
-                ssid = network.ssid,
-                passphrase = passphrase,
-                security = network.security
-            )
+            val result = runCatching {
+                connector.connect(
+                    ssid = network.ssid,
+                    passphrase = passphrase,
+                    security = network.security
+                )
+            }.getOrElse { ConnectResult.Failed(it.message ?: "Connection error") }
             val state = when (result) {
                 is ConnectResult.Success ->
                     ConnectionState.Result(network.displaySsid, true, "Connected successfully.")

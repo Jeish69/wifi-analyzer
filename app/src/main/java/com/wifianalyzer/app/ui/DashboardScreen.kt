@@ -17,10 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -43,8 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.wifianalyzer.app.R
 import com.wifianalyzer.app.data.Band
 import com.wifianalyzer.app.data.WifiNetwork
 import com.wifianalyzer.app.ui.components.ChannelGraph
@@ -84,7 +82,7 @@ fun DashboardScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         } else {
-                            Icon(Icons.Filled.Refresh, contentDescription = null)
+                            Icon(painterResource(R.drawable.ic_refresh), contentDescription = null)
                         }
                     },
                     text = { Text(if (state.isScanning) "Scanning…" else "Scan networks") }
@@ -254,7 +252,7 @@ private fun SummaryHeader(state: WifiUiState) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                Icons.Filled.Wifi,
+                painterResource(R.drawable.ic_wifi),
                 contentDescription = null,
                 modifier = Modifier.size(32.dp),
                 tint = MaterialTheme.colorScheme.onPrimaryContainer
@@ -294,7 +292,7 @@ private fun EmptyState(state: WifiUiState) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
-            Icons.Filled.Wifi,
+            painterResource(R.drawable.ic_wifi),
             contentDescription = null,
             modifier = Modifier.size(48.dp),
             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
@@ -339,7 +337,7 @@ private fun LocationBanner(onOpenLocationSettings: () -> Unit) {
 @Composable
 private fun PermissionPrompt(onRequestPermission: () -> Unit) {
     CenteredMessage(
-        icon = { Icon(Icons.Filled.Wifi, null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary) },
+        icon = { Icon(painterResource(R.drawable.ic_wifi), null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary) },
         title = "Location & nearby-device access needed",
         body = "Android requires this permission to read Wi-Fi scan results (SSIDs and signal). " +
             "The app uses it only to list networks — nothing is uploaded.",
@@ -352,7 +350,7 @@ private fun PermissionPrompt(onRequestPermission: () -> Unit) {
 @Composable
 private fun WifiDisabledPrompt() {
     CenteredMessage(
-        icon = { Icon(Icons.Filled.WifiOff, null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.error) },
+        icon = { Icon(painterResource(R.drawable.ic_wifi)Off, null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.error) },
         title = "Wi-Fi is turned off",
         body = "Turn on Wi-Fi in your device settings, then tap Scan networks. " +
             "Android 10+ no longer lets apps toggle Wi-Fi on your behalf.",
