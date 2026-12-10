@@ -350,7 +350,7 @@ private fun PermissionPrompt(onRequestPermission: () -> Unit) {
 @Composable
 private fun WifiDisabledPrompt() {
     CenteredMessage(
-        icon = { Icon(painterResource(R.drawable.ic_wifi)Off, null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.error) },
+        icon = { Icon(painterResource(R.drawable.ic_wifi_off), null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.error) },
         title = "Wi-Fi is turned off",
         body = "Turn on Wi-Fi in your device settings, then tap Scan networks. " +
             "Android 10+ no longer lets apps toggle Wi-Fi on your behalf.",
