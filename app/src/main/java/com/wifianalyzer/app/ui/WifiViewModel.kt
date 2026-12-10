@@ -1,19 +1,21 @@
 package com.wifianalyzer.app.ui
 
 import android.app.Application
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wifianalyzer.app.data.ConnectResult
 import com.wifianalyzer.app.data.CurrentConnection
-import com.wifianalyzer.app.data.SecurityType
 import com.wifianalyzer.app.data.WifiConnector
 import com.wifianalyzer.app.data.WifiNetwork
 import com.wifianalyzer.app.data.WifiScanner
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Transient state of an in-progress or finished connection attempt. */
@@ -26,12 +28,19 @@ sealed interface ConnectionState {
 data class WifiUiState(
     val hasPermission: Boolean = false,
     val wifiEnabled: Boolean = true,
+    /** True on Android ≤12, where scans need the Location service on. */
+    val locationServiceRequired: Boolean = false,
+    val locationServiceOn: Boolean = true,
     val isScanning: Boolean = false,
     val networks: List<WifiNetwork> = emptyList(),
     val current: CurrentConnection? = null,
     val lastScanMessage: String? = null,
     val connection: ConnectionState = ConnectionState.Idle
-)
+) {
+    /** Show the "turn on Location" guidance only when it would actually block scans. */
+    val locationBlocksScanning: Boolean
+        get() = hasPermission && locationServiceRequired && !locationServiceOn
+}
 
 class WifiViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -42,15 +51,27 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
     val uiState: StateFlow<WifiUiState> = _uiState.asStateFlow()
 
     private var observeJob: Job? = null
+    private var pollJob: Job? = null
+
+    private val locationRequired = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
 
     fun onPermissionResult(granted: Boolean) {
-        _uiState.update { it.copy(hasPermission = granted, wifiEnabled = scanner.isWifiEnabled) }
+        _uiState.update {
+            it.copy(
+                hasPermission = granted,
+                wifiEnabled = scanner.isWifiEnabled,
+                locationServiceRequired = locationRequired,
+                locationServiceOn = scanner.isLocationServiceEnabled()
+            )
+        }
         if (granted) {
             startObserving()
+            startPolling()
             scan()
         }
     }
 
+    /** Immediate updates whenever the system broadcasts new scan results. */
     private fun startObserving() {
         if (observeJob != null) return
         observeJob = viewModelScope.launch {
@@ -60,6 +81,7 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
                         networks = networks,
                         current = scanner.currentConnection(),
                         wifiEnabled = scanner.isWifiEnabled,
+                        locationServiceOn = scanner.isLocationServiceEnabled(),
                         isScanning = false
                     )
                 }
@@ -67,9 +89,45 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Steady background refresh. Android's own periodic scans populate the cache
+     * even when our startScan() is throttled, so re-reading every few seconds
+     * keeps the list current without the user tapping Scan.
+     */
+    private fun startPolling() {
+        if (pollJob != null) return
+        pollJob = viewModelScope.launch {
+            while (isActive) {
+                if (_uiState.value.hasPermission) {
+                    scanner.requestScan()
+                    refreshNow()
+                }
+                delay(6_000)
+            }
+        }
+    }
+
+    private fun refreshNow() {
+        val nets = scanner.currentResults()
+        _uiState.update {
+            it.copy(
+                networks = nets,
+                current = scanner.currentConnection(),
+                wifiEnabled = scanner.isWifiEnabled,
+                locationServiceOn = scanner.isLocationServiceEnabled()
+            )
+        }
+    }
+
     fun scan() {
         if (!_uiState.value.hasPermission) return
-        _uiState.update { it.copy(isScanning = true, wifiEnabled = scanner.isWifiEnabled) }
+        _uiState.update {
+            it.copy(
+                isScanning = true,
+                wifiEnabled = scanner.isWifiEnabled,
+                locationServiceOn = scanner.isLocationServiceEnabled()
+            )
+        }
         val requested = scanner.requestScan()
         _uiState.update {
             it.copy(
@@ -79,6 +137,12 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
                     "Showing the most recent results — Android is rate-limiting new scans."
                 }
             )
+        }
+        // Never let the UI get stuck on "Scanning…": refresh and clear after a bit.
+        viewModelScope.launch {
+            delay(5_000)
+            refreshNow()
+            _uiState.update { it.copy(isScanning = false) }
         }
     }
 

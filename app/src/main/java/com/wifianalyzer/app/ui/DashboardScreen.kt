@@ -57,6 +57,7 @@ fun DashboardScreen(
     state: WifiUiState,
     onScan: () -> Unit,
     onRequestPermission: () -> Unit,
+    onOpenLocationSettings: () -> Unit,
     onConnect: (WifiNetwork, String) -> Unit,
     onDismissResult: () -> Unit
 ) {
@@ -97,7 +98,8 @@ fun DashboardScreen(
                 !state.wifiEnabled -> WifiDisabledPrompt()
                 else -> MainContent(
                     state = state,
-                    onCardConnect = { dialogNetwork = it }
+                    onCardConnect = { dialogNetwork = it },
+                    onOpenLocationSettings = onOpenLocationSettings
                 )
             }
 
@@ -131,7 +133,8 @@ fun DashboardScreen(
 @Composable
 private fun MainContent(
     state: WifiUiState,
-    onCardConnect: (WifiNetwork) -> Unit
+    onCardConnect: (WifiNetwork) -> Unit,
+    onOpenLocationSettings: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(0) }
     var selectedBand by remember { mutableStateOf(Band.BAND_2_4) }
@@ -139,6 +142,12 @@ private fun MainContent(
     Column(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
             SummaryHeader(state)
+
+            if (state.locationBlocksScanning) {
+                Spacer(Modifier.height(10.dp))
+                LocationBanner(onOpenLocationSettings)
+            }
+
             state.lastScanMessage?.let { msg ->
                 Spacer(Modifier.height(10.dp))
                 Surface(
@@ -224,7 +233,7 @@ private fun NetworkList(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (state.networks.isEmpty()) {
-            item { EmptyState() }
+            item { EmptyState(state) }
         } else {
             items(state.networks, key = { it.bssid.ifBlank { it.ssid } }) { net ->
                 NetworkCard(network = net, onConnect = onCardConnect)
@@ -273,7 +282,13 @@ private fun SummaryHeader(state: WifiUiState) {
 }
 
 @Composable
-private fun EmptyState() {
+private fun EmptyState(state: WifiUiState) {
+    val message = when {
+        state.locationBlocksScanning ->
+            "Turn on Location (above) — Android hides Wi-Fi scan results while it's off."
+        state.isScanning -> "Scanning for nearby networks…"
+        else -> "No networks found yet. Tap Scan networks, and make sure Wi-Fi and Location are on."
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 60.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -286,10 +301,38 @@ private fun EmptyState() {
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            "No networks yet — tap Scan networks.",
+            message,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            modifier = Modifier.padding(horizontal = 32.dp)
         )
+    }
+}
+
+@Composable
+private fun LocationBanner(onOpenLocationSettings: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                "Location is off",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "On this Android version, Wi-Fi scan results stay hidden until the system " +
+                    "Location toggle is on. Turn it on, then come back.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = onOpenLocationSettings) { Text("Open Location settings") }
+        }
     }
 }
 

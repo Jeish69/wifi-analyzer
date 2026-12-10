@@ -12,13 +12,19 @@ android {
         applicationId = "com.wifianalyzer.app"
         minSdk = 29          // Android 10
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     buildTypes {
         release {
+            // R8 code shrinking strips the thousands of unused Material icons
+            // (material-icons-extended), cutting the APK from ~56 MB to a few MB.
             isMinifyEnabled = true
+            isShrinkResources = true
+            // Sign the release with the debug key so it installs directly from
+            // the Releases page without a separate keystore.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

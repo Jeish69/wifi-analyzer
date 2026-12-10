@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.location.LocationManager
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
@@ -28,8 +29,24 @@ class WifiScanner(context: Context) {
     private val connectivityManager =
         appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
+    private val locationManager =
+        appContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+
     val isWifiEnabled: Boolean
         get() = wifiManager.isWifiEnabled
+
+    /**
+     * Whether the system Location toggle is on. On Android 10–12, Wi-Fi scan
+     * results are EMPTY while Location services are off, even with the location
+     * permission granted — this is the most common cause of "scanning shows
+     * nothing". On Android 13+ (with NEARBY_WIFI_DEVICES) it is not required.
+     */
+    fun isLocationServiceEnabled(): Boolean =
+        runCatching { locationManager.isLocationEnabled }.getOrDefault(true)
+
+    /** A direct, immediate read of the latest cached scan results. */
+    @SuppressLint("MissingPermission")
+    fun currentResults(): List<WifiNetwork> = mapResults()
 
     /**
      * Ask the framework to perform a scan. Note: Android throttles

@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         onScan = vm::scan,
                         onRequestPermission = { launcher.launch(WifiPermissions.required) },
+                        onOpenLocationSettings = { openLocationSettings() },
                         onConnect = vm::connect,
                         onDismissResult = vm::dismissConnectionResult
                     )
@@ -60,4 +61,10 @@ class MainActivity : ComponentActivity() {
         WifiPermissions.required.any { perm ->
             ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
         }
+
+    private fun openLocationSettings() {
+        runCatching {
+            startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        }
+    }
 }

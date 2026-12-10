@@ -30,17 +30,17 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Build release APK (R8-shrunk, debug-signed)
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk wifi-analyzer-debug.apk
+        run: cp app/build/outputs/apk/release/app-release.apk wifi-analyzer.apk
 
       - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wifi-analyzer-debug-apk
-          path: wifi-analyzer-debug.apk
+          name: wifi-analyzer-apk
+          path: wifi-analyzer.apk
 
       - name: Publish APK to "latest" Release
         uses: softprops/action-gh-release@v2
@@ -48,8 +48,8 @@ jobs:
           tag_name: latest
           name: Latest build
           body: |
-            Latest debug build of the Wi-Fi Analyzer app.
+            Latest build of the Wi-Fi Analyzer app (R8-shrunk release, ~a few MB).
 
-            **To install on your phone:** download `wifi-analyzer-debug.apk`
+            **To install on your phone:** download `wifi-analyzer.apk`
             below, open it, and allow installing from unknown sources.
-          files: wifi-analyzer-debug.apk
+          files: wifi-analyzer.apk

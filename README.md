@@ -107,6 +107,15 @@ app/src/main/java/com/wifianalyzer/app/
 
 ---
 
+## Troubleshooting: "Scanning" but no networks
+
+On **Android 12 and below**, the system hides Wi-Fi scan results whenever the
+device's **Location** toggle is off — even with the location permission granted.
+The app now detects this and shows a banner with a button to open Location settings.
+Turn Location on and the list populates within a few seconds (the app re-reads
+results every ~6 s, so you don't need to re-tap Scan). On Android 13+ this isn't
+required because the app uses `NEARBY_WIFI_DEVICES`.
+
 ## Notes & limitations
 
 - `WifiManager.startScan()` is throttled by Android (≈4 calls / 2 min foreground). When
