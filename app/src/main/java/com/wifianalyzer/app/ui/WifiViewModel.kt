@@ -2,6 +2,7 @@ package com.wifianalyzer.app.ui
 
 import android.app.Application
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -60,6 +61,12 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
     private var observeJob: Job? = null
     private var pollJob: Job? = null
 
+    // Rolling view of networks seen recently, keyed by BSSID. The framework's
+    // scanResults flickers (it briefly returns partial/empty lists during a
+    // scan), so we merge reads over a short window instead of overwriting — a
+    // single flickery read can never blank the list.
+    private val seen = LinkedHashMap<String, Pair<WifiNetwork, Long>>()
+
     fun onPermissionResult(granted: Boolean) {
         _uiState.update {
             it.copy(
@@ -81,21 +88,38 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
         observeJob = viewModelScope.launch {
             try {
                 scanner.scanResults().collect { networks ->
-                    _uiState.update {
-                        it.copy(
-                            networks = networks,
-                            rawScanCount = scanner.rawScanCount(),
-                            current = scanner.currentConnection(),
-                            wifiEnabled = scanner.isWifiEnabled,
-                            locationServiceOn = scanner.isLocationServiceEnabled(),
-                            isScanning = false
-                        )
-                    }
+                    applyResults(networks, networks.size)
                 }
             } catch (e: Exception) {
                 // Never let a framework quirk take down the app.
                 _uiState.update { it.copy(isScanning = false) }
             }
+        }
+    }
+
+    /**
+     * Merge a scan read into the rolling view and publish a stable, deduped,
+     * signal-sorted list. Entries not seen for [STALE_MS] are dropped, so
+     * genuinely vanished networks still disappear after a short delay.
+     */
+    private fun applyResults(nets: List<WifiNetwork>, raw: Int) {
+        val now = SystemClock.elapsedRealtime()
+        nets.forEach { n ->
+            val key = n.bssid.ifBlank { "${n.ssid}@${n.frequencyMhz}" }
+            seen[key] = n to now
+        }
+        seen.entries.removeAll { now - it.value.second > STALE_MS }
+        val merged = seen.values.map { it.first }.sortedByDescending { it.rssi }
+        Log.w("WifiAnalyzer", "applyResults: read=${nets.size} merged=${merged.size}")
+        _uiState.update {
+            it.copy(
+                networks = merged,
+                rawScanCount = raw,
+                current = scanner.currentConnection(),
+                wifiEnabled = scanner.isWifiEnabled,
+                locationServiceOn = scanner.isLocationServiceEnabled(),
+                isScanning = false
+            )
         }
     }
 
@@ -107,31 +131,31 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
     private fun startPolling() {
         if (pollJob != null) return
         pollJob = viewModelScope.launch {
+            var tick = 0
             while (isActive) {
                 if (_uiState.value.hasPermission) {
                     runCatching {
-                        scanner.requestScan()
+                        // Only ask for a fresh scan occasionally — scanning too
+                        // often is what makes the framework return flickery,
+                        // partial result sets. Reading the cache is cheap and safe.
+                        if (tick % 4 == 0) scanner.requestScan()
                         refreshNow()
                     }
                 }
-                delay(6_000)
+                tick++
+                delay(5_000)
             }
         }
     }
 
     private fun refreshNow() {
-        val raw = scanner.rawScanCount()
         val nets = scanner.currentResults()
-        Log.w("WifiAnalyzer", "refresh: raw=$raw mapped=${nets.size} wifiEnabled=${scanner.isWifiEnabled}")
-        _uiState.update {
-            it.copy(
-                networks = nets,
-                rawScanCount = raw,
-                current = scanner.currentConnection(),
-                wifiEnabled = scanner.isWifiEnabled,
-                locationServiceOn = scanner.isLocationServiceEnabled()
-            )
-        }
+        applyResults(nets, scanner.rawScanCount())
+    }
+
+    companion object {
+        /** How long a network stays in the list after its last sighting. */
+        private const val STALE_MS = 25_000L
     }
 
     fun scan() {
