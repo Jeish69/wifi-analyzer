@@ -305,8 +305,25 @@ private fun EmptyState(state: WifiUiState) {
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
             modifier = Modifier.padding(horizontal = 32.dp)
         )
+        Spacer(Modifier.height(20.dp))
+        Text(
+            "Diagnostics",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+        )
+        Text(
+            "Android API ${state.androidSdk} · Wi-Fi ${onOff(state.wifiEnabled)} · " +
+                "Location ${onOff(state.locationServiceOn)} · Permission " +
+                (if (state.hasPermission) "granted" else "denied"),
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+            modifier = Modifier.padding(horizontal = 24.dp)
+        )
     }
 }
+
+private fun onOff(value: Boolean): String = if (value) "on" else "off"
 
 @Composable
 private fun LocationBanner(onOpenLocationSettings: () -> Unit) {
@@ -323,8 +340,9 @@ private fun LocationBanner(onOpenLocationSettings: () -> Unit) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "On this Android version, Wi-Fi scan results stay hidden until the system " +
-                    "Location toggle is on. Turn it on, then come back.",
+                "Wi-Fi scan results stay hidden until the system Location toggle is on — " +
+                    "this is an Android rule, and most phones enforce it. Turn Location on, " +
+                    "then come back and tap Scan.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
             )

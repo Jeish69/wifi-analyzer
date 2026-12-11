@@ -28,18 +28,22 @@ sealed interface ConnectionState {
 data class WifiUiState(
     val hasPermission: Boolean = false,
     val wifiEnabled: Boolean = true,
-    /** True on Android ≤12, where scans need the Location service on. */
-    val locationServiceRequired: Boolean = false,
     val locationServiceOn: Boolean = true,
+    val androidSdk: Int = Build.VERSION.SDK_INT,
     val isScanning: Boolean = false,
     val networks: List<WifiNetwork> = emptyList(),
     val current: CurrentConnection? = null,
     val lastScanMessage: String? = null,
     val connection: ConnectionState = ConnectionState.Idle
 ) {
-    /** Show the "turn on Location" guidance only when it would actually block scans. */
+    /**
+     * Show the "turn on Location" guidance whenever Location is off. Although
+     * Android 13+ can scan with NEARBY_WIFI_DEVICES alone, many OEM builds
+     * (Samsung, Xiaomi, etc.) still return empty scan results while the system
+     * Location toggle is off — so guide the user on every version.
+     */
     val locationBlocksScanning: Boolean
-        get() = hasPermission && locationServiceRequired && !locationServiceOn
+        get() = hasPermission && !locationServiceOn
 }
 
 class WifiViewModel(app: Application) : AndroidViewModel(app) {
@@ -53,14 +57,11 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
     private var observeJob: Job? = null
     private var pollJob: Job? = null
 
-    private val locationRequired = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-
     fun onPermissionResult(granted: Boolean) {
         _uiState.update {
             it.copy(
                 hasPermission = granted,
                 wifiEnabled = scanner.isWifiEnabled,
-                locationServiceRequired = locationRequired,
                 locationServiceOn = scanner.isLocationServiceEnabled()
             )
         }
