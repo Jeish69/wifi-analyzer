@@ -16,6 +16,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,7 +39,10 @@ import com.wifianalyzer.app.data.WifiNetwork
 @Composable
 fun NetworkCard(
     network: WifiNetwork,
+    isSaved: Boolean,
     onConnect: (WifiNetwork) -> Unit,
+    onConnectSaved: (WifiNetwork) -> Unit,
+    onToggleSave: (WifiNetwork) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -89,6 +93,20 @@ fun NetworkCard(
                     Spacer(Modifier.height(4.dp))
                     SecurityBadge(network.security)
                 }
+                IconButton(onClick = { onToggleSave(network) }) {
+                    Icon(
+                        painter = painterResource(
+                            if (isSaved) R.drawable.ic_star else R.drawable.ic_star_border
+                        ),
+                        contentDescription = if (isSaved) "Remove from my networks" else "Save as my network",
+                        tint = if (isSaved) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        },
+                        modifier = Modifier.height(22.dp)
+                    )
+                }
             }
 
             AnimatedVisibility(visible = expanded) {
@@ -104,15 +122,25 @@ fun NetworkCard(
 
                     Spacer(Modifier.height(12.dp))
                     FilledTonalButton(
-                        onClick = { onConnect(network) },
+                        onClick = { if (isSaved) onConnectSaved(network) else onConnect(network) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (network.isConnected) "Reconnect" else "Connect")
+                        Text(
+                            when {
+                                isSaved -> "Connect (saved)"
+                                network.isConnected -> "Reconnect"
+                                else -> "Connect"
+                            }
+                        )
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "You'll enter the password for a network you own. Android shows " +
-                            "its own confirmation before joining.",
+                        text = if (isSaved) {
+                            "One-tap connect using your saved password. Tap the star to remove it."
+                        } else {
+                            "You'll enter the password for a network you own. Tap the star to " +
+                                "save it as yours for one-tap connect."
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )

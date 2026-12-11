@@ -50,6 +50,9 @@ class MainActivity : ComponentActivity() {
                         onRequestPermission = { launcher.launch(WifiPermissions.required) },
                         onOpenLocationSettings = { openLocationSettings() },
                         onConnect = vm::connect,
+                        onConnectSaved = vm::connectSaved,
+                        onSaveNetwork = vm::saveNetwork,
+                        onUnsaveNetwork = vm::unsaveNetwork,
                         onDismissResult = vm::dismissConnectionResult
                     )
                 }

@@ -59,9 +59,13 @@ fun DashboardScreen(
     onRequestPermission: () -> Unit,
     onOpenLocationSettings: () -> Unit,
     onConnect: (WifiNetwork, String) -> Unit,
+    onConnectSaved: (WifiNetwork) -> Unit,
+    onSaveNetwork: (String, String) -> Unit,
+    onUnsaveNetwork: (String) -> Unit,
     onDismissResult: () -> Unit
 ) {
     var dialogNetwork by remember { mutableStateOf<WifiNetwork?>(null) }
+    var saveDialogNetwork by remember { mutableStateOf<WifiNetwork?>(null) }
     var showDiagnostics by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -113,6 +117,14 @@ fun DashboardScreen(
                 else -> MainContent(
                     state = state,
                     onCardConnect = { dialogNetwork = it },
+                    onCardConnectSaved = onConnectSaved,
+                    onCardToggleSave = { net ->
+                        if (state.savedSsids.contains(net.ssid)) {
+                            onUnsaveNetwork(net.ssid)
+                        } else {
+                            saveDialogNetwork = net
+                        }
+                    },
                     onOpenLocationSettings = onOpenLocationSettings
                 )
             }
@@ -137,6 +149,19 @@ fun DashboardScreen(
         )
     }
 
+    saveDialogNetwork?.let { net ->
+        ConnectDialog(
+            network = net,
+            confirmLabel = "Save",
+            titlePrefix = "Save",
+            onDismiss = { saveDialogNetwork = null },
+            onConnect = { pwd ->
+                onSaveNetwork(net.ssid, pwd)
+                saveDialogNetwork = null
+            }
+        )
+    }
+
     when (val conn = state.connection) {
         is ConnectionState.Connecting -> ConnectingDialog(conn.ssid)
         is ConnectionState.Result -> ResultDialog(conn, onDismissResult)
@@ -152,9 +177,12 @@ fun DashboardScreen(
 private fun MainContent(
     state: WifiUiState,
     onCardConnect: (WifiNetwork) -> Unit,
+    onCardConnectSaved: (WifiNetwork) -> Unit,
+    onCardToggleSave: (WifiNetwork) -> Unit,
     onOpenLocationSettings: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(0) }
+    var myNetworksOnly by remember { mutableStateOf(false) }
     // null = Both bands (the default).
     var selectedBand by remember { mutableStateOf<Band?>(null) }
 
@@ -201,7 +229,14 @@ private fun MainContent(
         }
 
         when (selectedTab) {
-            0 -> NetworkList(state = state, onCardConnect = onCardConnect)
+            0 -> NetworkList(
+                state = state,
+                myNetworksOnly = myNetworksOnly,
+                onToggleMyNetworksOnly = { myNetworksOnly = it },
+                onCardConnect = onCardConnect,
+                onCardConnectSaved = onCardConnectSaved,
+                onCardToggleSave = onCardToggleSave
+            )
             else -> ChannelTab(
                 state = state,
                 selectedBand = selectedBand,
@@ -269,21 +304,66 @@ private fun BandGraphSection(state: WifiUiState, band: Band) {
     )
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun NetworkList(
     state: WifiUiState,
-    onCardConnect: (WifiNetwork) -> Unit
+    myNetworksOnly: Boolean,
+    onToggleMyNetworksOnly: (Boolean) -> Unit,
+    onCardConnect: (WifiNetwork) -> Unit,
+    onCardConnectSaved: (WifiNetwork) -> Unit,
+    onCardToggleSave: (WifiNetwork) -> Unit
 ) {
+    val visible = if (myNetworksOnly) {
+        state.networks.filter { state.savedSsids.contains(it.ssid) }
+    } else {
+        state.networks
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (state.networks.isEmpty()) {
-            item { EmptyState(state) }
+        item {
+            FilterChip(
+                selected = myNetworksOnly,
+                onClick = { onToggleMyNetworksOnly(!myNetworksOnly) },
+                label = { Text("My networks only") },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(
+                            if (myNetworksOnly) R.drawable.ic_star else R.drawable.ic_star_border
+                        ),
+                        contentDescription = null,
+                        modifier = Modifier.height(18.dp)
+                    )
+                }
+            )
+        }
+
+        if (visible.isEmpty()) {
+            item {
+                if (myNetworksOnly) {
+                    Text(
+                        "No saved networks yet. Tap the ☆ on a network to save it as yours.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(top = 40.dp)
+                    )
+                } else {
+                    EmptyState(state)
+                }
+            }
         } else {
-            items(state.networks, key = { it.bssid.ifBlank { it.ssid } }) { net ->
-                NetworkCard(network = net, onConnect = onCardConnect)
+            items(visible, key = { it.bssid.ifBlank { it.ssid } }) { net ->
+                NetworkCard(
+                    network = net,
+                    isSaved = state.savedSsids.contains(net.ssid),
+                    onConnect = onCardConnect,
+                    onConnectSaved = onCardConnectSaved,
+                    onToggleSave = onCardToggleSave
+                )
             }
         }
     }

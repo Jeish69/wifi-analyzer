@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wifianalyzer.app.data.ConnectResult
 import com.wifianalyzer.app.data.CurrentConnection
+import com.wifianalyzer.app.data.SavedNetworksStore
 import com.wifianalyzer.app.data.WifiConnector
 import com.wifianalyzer.app.data.WifiNetwork
 import com.wifianalyzer.app.data.WifiScanner
@@ -36,6 +37,8 @@ data class WifiUiState(
     val rawScanCount: Int = -2,
     val isScanning: Boolean = false,
     val networks: List<WifiNetwork> = emptyList(),
+    /** SSIDs the user has saved as their own networks. */
+    val savedSsids: Set<String> = emptySet(),
     val current: CurrentConnection? = null,
     val lastScanMessage: String? = null,
     val connection: ConnectionState = ConnectionState.Idle
@@ -54,8 +57,9 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
 
     private val scanner = WifiScanner(app)
     private val connector = WifiConnector(app)
+    private val savedStore = SavedNetworksStore(app)
 
-    private val _uiState = MutableStateFlow(WifiUiState())
+    private val _uiState = MutableStateFlow(WifiUiState(savedSsids = savedStore.savedSsids()))
     val uiState: StateFlow<WifiUiState> = _uiState.asStateFlow()
 
     private var observeJob: Job? = null
@@ -221,6 +225,25 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissConnectionResult() {
         _uiState.update { it.copy(connection = ConnectionState.Idle) }
+    }
+
+    /** Mark a network as the user's own and remember its password. */
+    fun saveNetwork(ssid: String, password: String) {
+        savedStore.save(ssid, password)
+        _uiState.update { it.copy(savedSsids = savedStore.savedSsids()) }
+    }
+
+    fun unsaveNetwork(ssid: String) {
+        savedStore.remove(ssid)
+        _uiState.update { it.copy(savedSsids = savedStore.savedSsids()) }
+    }
+
+    fun hasSavedPassword(ssid: String): Boolean = savedStore.passwordFor(ssid) != null
+
+    /** Connect to a saved network using its stored password (one tap). */
+    fun connectSaved(network: WifiNetwork) {
+        val password = savedStore.passwordFor(network.ssid) ?: ""
+        connect(network, password)
     }
 
     override fun onCleared() {

@@ -33,7 +33,9 @@ import com.wifianalyzer.app.data.WifiNetwork
 fun ConnectDialog(
     network: WifiNetwork,
     onDismiss: () -> Unit,
-    onConnect: (String) -> Unit
+    onConnect: (String) -> Unit,
+    confirmLabel: String = "Connect",
+    titlePrefix: String = "Connect to"
 ) {
     var password by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
@@ -41,7 +43,7 @@ fun ConnectDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Connect to ${network.displaySsid}") },
+        title = { Text("$titlePrefix ${network.displaySsid}") },
         text = {
             Column {
                 Text(
@@ -88,7 +90,7 @@ fun ConnectDialog(
             TextButton(
                 onClick = { onConnect(password) },
                 enabled = open || password.isNotEmpty()
-            ) { Text("Connect") }
+            ) { Text(confirmLabel) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
