@@ -2,6 +2,7 @@ package com.wifianalyzer.app.ui
 
 import android.app.Application
 import android.os.Build
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wifianalyzer.app.data.ConnectResult
@@ -30,6 +31,8 @@ data class WifiUiState(
     val wifiEnabled: Boolean = true,
     val locationServiceOn: Boolean = true,
     val androidSdk: Int = Build.VERSION.SDK_INT,
+    /** Raw ScanResult count the framework returns (-1 = read failed, -2 = not read yet). */
+    val rawScanCount: Int = -2,
     val isScanning: Boolean = false,
     val networks: List<WifiNetwork> = emptyList(),
     val current: CurrentConnection? = null,
@@ -81,6 +84,7 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
                     _uiState.update {
                         it.copy(
                             networks = networks,
+                            rawScanCount = scanner.rawScanCount(),
                             current = scanner.currentConnection(),
                             wifiEnabled = scanner.isWifiEnabled,
                             locationServiceOn = scanner.isLocationServiceEnabled(),
@@ -116,10 +120,13 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun refreshNow() {
+        val raw = scanner.rawScanCount()
         val nets = scanner.currentResults()
+        Log.w("WifiAnalyzer", "refresh: raw=$raw mapped=${nets.size} wifiEnabled=${scanner.isWifiEnabled}")
         _uiState.update {
             it.copy(
                 networks = nets,
+                rawScanCount = raw,
                 current = scanner.currentConnection(),
                 wifiEnabled = scanner.isWifiEnabled,
                 locationServiceOn = scanner.isLocationServiceEnabled()

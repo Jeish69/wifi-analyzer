@@ -49,6 +49,10 @@ class WifiScanner(context: Context) {
     @SuppressLint("MissingPermission")
     fun currentResults(): List<WifiNetwork> = mapResults()
 
+    /** Raw count of ScanResults the framework returns (-1 if the read fails). */
+    @SuppressLint("MissingPermission")
+    fun rawScanCount(): Int = runCatching { wifiManager.scanResults?.size ?: 0 }.getOrDefault(-1)
+
     /**
      * Ask the framework to perform a scan. Note: Android throttles
      * startScan() (roughly 4 calls / 2 min in the foreground), so callers

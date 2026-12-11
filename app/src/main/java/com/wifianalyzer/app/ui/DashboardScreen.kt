@@ -358,6 +358,12 @@ private fun EmptyState(state: WifiUiState) {
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
             modifier = Modifier.padding(horizontal = 24.dp)
         )
+        Text(
+            "Scan read: raw=${state.rawScanCount} · shown=${state.networks.size}",
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+        )
     }
 }
 
