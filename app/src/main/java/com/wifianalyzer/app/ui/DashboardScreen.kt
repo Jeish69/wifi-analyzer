@@ -144,7 +144,8 @@ private fun MainContent(
     onOpenLocationSettings: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(0) }
-    var selectedBand by remember { mutableStateOf(Band.BAND_2_4) }
+    // null = Both bands (the default).
+    var selectedBand by remember { mutableStateOf<Band?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
@@ -203,8 +204,8 @@ private fun MainContent(
 @Composable
 private fun ChannelTab(
     state: WifiUiState,
-    selectedBand: Band,
-    onBandChange: (Band) -> Unit
+    selectedBand: Band?,
+    onBandChange: (Band?) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -213,6 +214,11 @@ private fun ChannelTab(
             .padding(16.dp, 12.dp, 16.dp, 96.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = selectedBand == null,
+                onClick = { onBandChange(null) },
+                label = { Text("Both") }
+            )
             listOf(Band.BAND_2_4, Band.BAND_5).forEach { band ->
                 FilterChip(
                     selected = selectedBand == band,
@@ -221,12 +227,35 @@ private fun ChannelTab(
                 )
             }
         }
-        ChannelGraph(
-            networks = state.networks,
-            band = selectedBand,
-            modifier = Modifier.fillMaxWidth()
-        )
+
+        if (selectedBand == null) {
+            // Both bands, stacked.
+            BandGraphSection(state, Band.BAND_2_4)
+            Spacer(Modifier.height(20.dp))
+            BandGraphSection(state, Band.BAND_5)
+        } else {
+            ChannelGraph(
+                networks = state.networks,
+                band = selectedBand,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
+}
+
+@Composable
+private fun BandGraphSection(state: WifiUiState, band: Band) {
+    val count = state.networks.count { it.band == band }
+    Text(
+        "${band.label}  ·  $count network${if (count == 1) "" else "s"}",
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+    )
+    ChannelGraph(
+        networks = state.networks,
+        band = band,
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable

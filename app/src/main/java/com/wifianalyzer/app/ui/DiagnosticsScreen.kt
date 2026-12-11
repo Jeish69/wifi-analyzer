@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -58,15 +59,32 @@ fun DiagnosticsScreen(onClose: () -> Unit) {
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()   // keep content clear of status/nav bars
+                    .padding(16.dp)
+            ) {
                 Text("Diagnostics & logs", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(10.dp))
+
+                // Buttons at the TOP so they're never hidden behind the nav bar.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        copyToClipboard(context, report)
+                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                    }) { Text("Copy") }
+                    OutlinedButton(onClick = { refreshKey++ }) { Text("Refresh") }
+                    Spacer(Modifier.width(4.dp))
+                    TextButton(onClick = onClose) { Text("Close") }
+                }
+                Spacer(Modifier.height(8.dp))
                 Text(
                     "Tap Copy, then paste this where you're getting help.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
 
                 SelectionContainer(
                     modifier = Modifier
@@ -80,17 +98,6 @@ fun DiagnosticsScreen(onClose: () -> Unit) {
                         fontSize = 11.sp,
                         lineHeight = 15.sp
                     )
-                }
-
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        copyToClipboard(context, report)
-                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                    }) { Text("Copy") }
-                    OutlinedButton(onClick = { refreshKey++ }) { Text("Refresh") }
-                    Spacer(Modifier.width(4.dp))
-                    TextButton(onClick = onClose) { Text("Close") }
                 }
             }
         }

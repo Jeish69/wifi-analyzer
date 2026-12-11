@@ -99,11 +99,16 @@ class WifiScanner(context: Context) {
         val results: List<ScanResult> = runCatching { wifiManager.scanResults }
             .onFailure { Log.w(TAG, "scanResults read failed: ${it.javaClass.simpleName}: ${it.message}") }
             .getOrDefault(emptyList())
-        Log.d(TAG, "scanResults size=${results.size}, wifiEnabled=${wifiManager.isWifiEnabled}")
-        val current = currentConnection()
-        return results
-            .map { it.toWifiNetwork(current) }
-            .sortedByDescending { it.rssi }
+        val current = runCatching { currentConnection() }.getOrNull()
+        // Map each result defensively: one malformed entry must never wipe the
+        // whole list (this was dropping all results on some devices).
+        val mapped = results.mapNotNull { sr ->
+            runCatching { sr.toWifiNetwork(current) }
+                .onFailure { Log.w(TAG, "map failed for ${sr.BSSID}: ${it.javaClass.simpleName}: ${it.message}") }
+                .getOrNull()
+        }.sortedByDescending { it.rssi }
+        Log.d(TAG, "scanResults=${results.size}, mapped=${mapped.size}, wifiEnabled=${wifiManager.isWifiEnabled}")
+        return mapped
     }
 
     @Suppress("DEPRECATION")
@@ -121,7 +126,7 @@ class WifiScanner(context: Context) {
             capabilities = capabilities ?: "",
             isConnected = connected,
             channel = frequencyToChannel(frequency),
-            signalLevel = WifiManager.calculateSignalLevel(level, 5) // 0..4 bars
+            signalLevel = rssiToBars(level) // 0..4 bars, computed locally
         )
     }
 
@@ -176,6 +181,15 @@ class WifiScanner(context: Context) {
 
     companion object {
         private const val TAG = "WifiAnalyzer"
+
+        /** Map an RSSI (dBm) to a 0..4 bar level without any framework call. */
+        fun rssiToBars(rssi: Int): Int = when {
+            rssi >= -55 -> 4
+            rssi >= -66 -> 3
+            rssi >= -77 -> 2
+            rssi >= -88 -> 1
+            else -> 0
+        }
 
         /** Infer the security protocol from the capabilities descriptor. */
         fun parseSecurity(capabilities: String?): SecurityType {
