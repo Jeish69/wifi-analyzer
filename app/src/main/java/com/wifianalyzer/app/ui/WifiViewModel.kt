@@ -68,11 +68,13 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
     private val seen = LinkedHashMap<String, Pair<WifiNetwork, Long>>()
 
     fun onPermissionResult(granted: Boolean) {
+        val wifiOn = runCatching { scanner.isWifiEnabled }.getOrDefault(true)
+        val locOn = runCatching { scanner.isLocationServiceEnabled() }.getOrDefault(true)
         _uiState.update {
             it.copy(
                 hasPermission = granted,
-                wifiEnabled = scanner.isWifiEnabled,
-                locationServiceOn = scanner.isLocationServiceEnabled()
+                wifiEnabled = wifiOn,
+                locationServiceOn = locOn
             )
         }
         if (granted) {
@@ -110,14 +112,21 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
         }
         seen.entries.removeAll { now - it.value.second > STALE_MS }
         val merged = seen.values.map { it.first }.sortedByDescending { it.rssi }
+        // Read scanner state here, safely — NEVER inside the update{} lambda.
+        // update{} may re-run its lambda, and a throw there (e.g. from
+        // currentConnection() on some devices) silently aborts the whole state
+        // update, which is what was wiping the list despite a correct merge.
+        val current = runCatching { scanner.currentConnection() }.getOrNull()
+        val wifiOn = runCatching { scanner.isWifiEnabled }.getOrDefault(true)
+        val locOn = runCatching { scanner.isLocationServiceEnabled() }.getOrDefault(true)
         Log.w("WifiAnalyzer", "applyResults: read=${nets.size} merged=${merged.size}")
         _uiState.update {
             it.copy(
                 networks = merged,
                 rawScanCount = raw,
-                current = scanner.currentConnection(),
-                wifiEnabled = scanner.isWifiEnabled,
-                locationServiceOn = scanner.isLocationServiceEnabled(),
+                current = current,
+                wifiEnabled = wifiOn,
+                locationServiceOn = locOn,
                 isScanning = false
             )
         }
@@ -160,11 +169,13 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
 
     fun scan() {
         if (!_uiState.value.hasPermission) return
+        val wifiOn = runCatching { scanner.isWifiEnabled }.getOrDefault(true)
+        val locOn = runCatching { scanner.isLocationServiceEnabled() }.getOrDefault(true)
         _uiState.update {
             it.copy(
                 isScanning = true,
-                wifiEnabled = scanner.isWifiEnabled,
-                locationServiceOn = scanner.isLocationServiceEnabled()
+                wifiEnabled = wifiOn,
+                locationServiceOn = locOn
             )
         }
         val requested = scanner.requestScan()
@@ -203,7 +214,8 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
                 is ConnectResult.TimedOut ->
                     ConnectionState.Result(network.displaySsid, false, "Timed out before the network became available.")
             }
-            _uiState.update { it.copy(connection = state, current = scanner.currentConnection()) }
+            val current = runCatching { scanner.currentConnection() }.getOrNull()
+            _uiState.update { it.copy(connection = state, current = current) }
         }
     }
 
