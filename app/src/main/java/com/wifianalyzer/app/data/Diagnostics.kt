@@ -22,6 +22,7 @@ object Diagnostics {
         val lm = context.applicationContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
         sb.appendLine("=== Wi-Fi Analyzer diagnostics ===")
+        sb.appendLine("App version: ${com.wifianalyzer.app.BuildConfig.VERSION_NAME} (build ${com.wifianalyzer.app.BuildConfig.VERSION_CODE})")
         sb.appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
         sb.appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         sb.appendLine()
