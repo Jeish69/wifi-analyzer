@@ -12,6 +12,7 @@ import android.net.wifi.ScanResult
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.util.Log
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -55,8 +56,11 @@ class WifiScanner(context: Context) {
      */
     @Suppress("DEPRECATION")
     fun requestScan(): Boolean = try {
-        wifiManager.startScan()
+        val ok = wifiManager.startScan()
+        Log.d(TAG, "startScan() -> $ok")
+        ok
     } catch (e: SecurityException) {
+        Log.w(TAG, "startScan() SecurityException: ${e.message}")
         false
     }
 
@@ -92,7 +96,10 @@ class WifiScanner(context: Context) {
 
     @SuppressLint("MissingPermission")
     private fun mapResults(): List<WifiNetwork> {
-        val results: List<ScanResult> = runCatching { wifiManager.scanResults }.getOrDefault(emptyList())
+        val results: List<ScanResult> = runCatching { wifiManager.scanResults }
+            .onFailure { Log.w(TAG, "scanResults read failed: ${it.javaClass.simpleName}: ${it.message}") }
+            .getOrDefault(emptyList())
+        Log.d(TAG, "scanResults size=${results.size}, wifiEnabled=${wifiManager.isWifiEnabled}")
         val current = currentConnection()
         return results
             .map { it.toWifiNetwork(current) }
@@ -168,6 +175,8 @@ class WifiScanner(context: Context) {
     }
 
     companion object {
+        private const val TAG = "WifiAnalyzer"
+
         /** Infer the security protocol from the capabilities descriptor. */
         fun parseSecurity(capabilities: String?): SecurityType {
             val caps = capabilities?.uppercase() ?: return SecurityType.UNKNOWN

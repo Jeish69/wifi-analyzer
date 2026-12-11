@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -60,6 +61,7 @@ fun DashboardScreen(
     onDismissResult: () -> Unit
 ) {
     var dialogNetwork by remember { mutableStateOf<WifiNetwork?>(null) }
+    var showDiagnostics by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -67,7 +69,10 @@ fun DashboardScreen(
                 title = { Text("Wi-Fi Analyzer") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
-                )
+                ),
+                actions = {
+                    TextButton(onClick = { showDiagnostics = true }) { Text("Logs") }
+                }
             )
         },
         floatingActionButton = {
@@ -125,6 +130,10 @@ fun DashboardScreen(
         is ConnectionState.Connecting -> ConnectingDialog(conn.ssid)
         is ConnectionState.Result -> ResultDialog(conn, onDismissResult)
         ConnectionState.Idle -> Unit
+    }
+
+    if (showDiagnostics) {
+        DiagnosticsScreen(onClose = { showDiagnostics = false })
     }
 }
 
